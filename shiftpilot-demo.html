@@ -52,7 +52,7 @@
    <div class="field"><label for="consecutive">حداکثر روز متوالی</label><input type="number" min="1" max="14" id="consecutive"><small>برای هر کارمند و در همین بازه بررسی می‌شود.</small></div>
    <div class="field"><label for="effort">تلاش موتور جست‌وجو</label><select id="effort"><option value="48">سریع · ۴۸ دور</option><option value="120">متعادل · ۱۲۰ دور</option><option value="300">دقیق‌تر · ۳۰۰ دور</option></select><small>بهبود تعداد جای خالی و سپس تعادل بار، در زمان محدود.</small></div>
   </div><div class="hint" style="margin:22px 0 0">همیشه فقط یک شیفت در روز به هر نفر داده می‌شود. در صورت عدم امکان پوشش، سیستم هیچ قانون سختی را نمی‌شکند و جایگاه خالی می‌گذارد. برای دوره‌های واقعی، شرایط خارج از بازه و قوانین محلی را مدیر بررسی کند.</div></div></div>
-  <div class="panel"><div class="panel-head"><div><h2>موتور تصمیم‌گیری</h2><p>توضیح روش بهینه‌سازی</p></div><span class="status ok">منبع باز / محلی</span></div><div class="panel-body"><div class="insight"><span class="symbol">1</span><div><h3>ساخت مسئله</h3><p>تقاضا به جایگاه‌های شیفت تبدیل و مهارت، دسترسی، ظرفیت، هم‌زمانی و استراحت به محدودیت سخت تبدیل می‌شوند.</p></div></div><div class="insight"><span class="symbol">2</span><div><h3>جست‌وجوی چندشروعی با انتخاب محدودترین جایگاه</h3><p>در هر دور، وضعیت جایگاه‌ها و کارکنان مجاز بررسی می‌شود. تلاش‌های مختلف با بذر ثابت انجام و کمبود پوشش به حداقل می‌رسد؛ سپس توزیع بار اصلاح می‌شود.</p></div></div><div class="insight"><span class="symbol">3</span><div><h3>بازبینی مستقل و توضیح</h3><p>بعد از تولید یا هر جابه‌جایی، تمام انتساب‌ها مستقل اعتبارسنجی می‌شوند. جست‌وجو تضمین بهینه سراسری ندارد؛ بهترین جواب یافت‌شده نمایش داده می‌شود.</p></div></div></div></div>
+  <div class="panel"><div class="panel-head"><div><h2>موتور تصمیم‌گیری</h2><p>توضیح روش بهینه‌سازی</p></div><span class="status ok">منبع باز / محلی</span></div><div class="panel-body"><div class="insight"><span class="symbol">1</span><div><h3>ساخت مسئله</h3><p>تقاضا به جایگاه‌های شیفت تبدیل و مهارت، دسترسی، ظرفیت، هم‌زمانی و استراحت به محدودیت سخت تبدیل می‌شوند.</p></div></div><div class="insight"><span class="symbol">2</span><div><h3>جست‌وجوی چندشروعی با انتخاب محدودترین جایگاه</h3><p>در هر دور وضعیت جایگاه‌ها و کارکنان مجاز بررسی می‌شود؛ برای برنامه بزرگ‌تر از مرتب‌سازی سریع استفاده می‌شود. تلاش‌های مختلف با بذر ثابت انجام و کمبود پوشش به حداقل می‌رسد؛ سپس توزیع بار اصلاح می‌شود.</p></div></div><div class="insight"><span class="symbol">3</span><div><h3>بازبینی مستقل و توضیح</h3><p>بعد از تولید یا هر جابه‌جایی، تمام انتساب‌ها مستقل اعتبارسنجی می‌شوند. جست‌وجو تضمین بهینه سراسری ندارد؛ بهترین جواب یافت‌شده نمایش داده می‌شود.</p></div></div></div></div>
  </section>
  <a href="index.html#work" class="back mobile">← بازگشت به پورتفولیو</a><p class="demo-note">ShiftPilot · نمونه عملی مهندسی هوش مصنوعی و بهینه‌سازی محدودیتی · همه داده‌های اولیه ساختگی هستند.</p>
 </main></div>
@@ -92,27 +92,35 @@ const ShiftPilot = (() => {
  function optimize(people,demand,rules){
   let slots=slotsFor(demand),best=slots.map(()=>null),bestM=metrics(slots,best,people,rules),tries=0,start=Date.now();
   if(!slots.length||!people.length)return {slots,assigned:best,metrics:bestM,tries,ms:Date.now()-start};
-  const base=slots.map((sl,i)=>({i,static:people.filter(p=>p.max>0&&p.available[sl.day]&&p.shifts.includes(sl.shift)&&(!sl.lead||p.role==='lead')).length}));
-  const rounds=rules.effort||120;
+  const base=slots.map((sl,i)=>({i,eligible:people.filter(p=>p.max>0&&p.available[sl.day]&&p.shifts.includes(sl.shift)&&(!sl.lead||p.role==='lead'))}));
+  const rounds=rules.effort||120,large=slots.length>100||people.length>24;
+  const valid=(p,sl,own)=>{
+   if(own.length>=p.max||own.some(x=>x.day===sl.day||Math.max(x.start,sl.start)-Math.min(x.end,sl.end)<rules.rest))return false;
+   let days=new Set(own.map(x=>x.day)),run=1;for(let d=sl.day-1;days.has(d);d--)run++;for(let d=sl.day+1;days.has(d);d++)run++;
+   return run<=rules.consecutive;
+  };
   for(let n=0;n<rounds;n++){
-   if(n>=8&&Date.now()-start>1450)break;
-   let rng=seedRand(2166136261+n*7919),a=slots.map(()=>null),pending=base.map(x=>({...x,tie:rng()}));
+   if(n>0&&Date.now()-start>1450)break;
+   let rng=seedRand(2166136261+n*7919),a=slots.map(()=>null),owned=new Map(people.map(p=>[p.id,[]])),pending=base.map(x=>({...x,tie:rng()}));
+   const get=(item)=>item.eligible.filter(p=>valid(p,slots[item.i],owned.get(p.id)));
+   if(large)pending.sort((a,b)=>a.eligible.length-b.eligible.length||(slots[b.i].lead?1:0)-(slots[a.i].lead?1:0)||a.tie-b.tie);
    while(pending.length){
     let choice=0,cs=[],score=Infinity;
-    for(let k=0;k<pending.length;k++){
-     let item=pending[k],s=slots[item.i];
-     const c=candidates(item.i,slots,a,people,rules);if(!c.length){choice=k;cs=[];break}
-     let v=c.length*12+item.static*.07+(s.lead?0:.8)+item.tie*(n===0?.01:2.5);
+    if(large)cs=get(pending[0]);else for(let k=0;k<pending.length;k++){
+     let item=pending[k],s=slots[item.i];const c=get(item);if(!c.length){choice=k;cs=[];break}
+     let v=c.length*12+item.eligible.length*.07+(s.lead?0:.8)+item.tie*(n===0?.01:2.5);
      if(v<score){score=v;choice=k;cs=c;}
     }
     const idx=pending.splice(choice,1)[0].i;if(!cs.length)continue;
-    let ranked=cs.map(p=>({p,score:p.load/Math.max(1,p.max)+(slots[idx].lead||p.role!=='lead'?0:.16)+(n===0?0:rng()*.30)})).sort((x,y)=>x.score-y.score);
-    a[idx]=ranked[0].p.id;
+    let ranked=cs.map(p=>({p,score:owned.get(p.id).length/Math.max(1,p.max)+(slots[idx].lead||p.role!=='lead'?0:.16)+(n===0?0:rng()*.30)})).sort((x,y)=>x.score-y.score);
+    const id=ranked[0].p.id;a[idx]=id;owned.get(id).push(slots[idx]);
    }
    // Repair uncovered positions using a single displacement when feasible.
    for(let i=0;i<slots.length;i++)if(a[i]===null){
+    if(Date.now()-start>1450)break;
     let direct=candidates(i,slots,a,people,rules);if(direct.length){a[i]=direct[0].id;continue}
     outer: for(let j=0;j<a.length;j++)if(a[j]!==null){
+     if(Date.now()-start>1450)break outer;
      const old=a[j],p=people.find(v=>v.id===old);a[j]=null;
      if(!causes(p,slots[i],i,slots,a,rules).length){
       a[i]=old;const alt=candidates(j,slots,a,people,rules,old);
