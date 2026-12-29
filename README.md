@@ -1,2 +1,10 @@
-# shiftpilot-ai
-Intelligent workforce scheduling with constraint-aware optimization, interactive roster, coverage diagnostics and absence planning.
+# ShiftPilot AI
+Interactive, constraint-aware staff scheduling in Persian. Open `shiftpilot-demo.html` in a modern browser; no service, API key, account or installation needed. The starter example is entirely synthetic. The UI supports editing staffing demand day by day, role qualification, shift availability, working-day availability and maximum shift counts; time horizon, minimum rest and consecutive-day rules; calendar review, safe reassignment, absence replacement suggestions, and Excel-compatible CSV export.
+
+## Algorithm
+Each staffing requirement becomes a slot, with a skill requirement and absolute start/end hour. The optimizer performs bounded seeded multi-start constructive search. At each step it chooses the currently most constrained pending slot, ranks valid staff by capacity utilization while preserving supervisors, then tries one-displacement repair for unfilled slots. It keeps the best number of filled slots and breaks ties by minimizing variance of utilization. A separate validator verifies every assignment. If hard constraints prevent an assignment, the position remains open rather than violating them. The program supplies capacity lower bounds on vacancies, not an unsound claim that all uncovered slots prove infeasibility.
+
+The search is heuristic, bounded in attempts and approximately 1.45 seconds between attempts, and does not guarantee global optimality. Rules are interpreted only within the configured horizon (3, 7 or 14 days). Shift coverage demand includes minimum qualified supervisors. Rest uses elapsed hours between the end of one shift and start of the next. Fairness = floor/round(100 × (1 − standard deviation of utilization ratios)) over workers who have positive capacity and at least one available day. This is a scheduling optimization demonstrator, not a medical staffing certification or payroll/legal compliance product.
+
+## Test
+`node test-shiftpilot.cjs` uses Node's built-in assertion library; checks full coverage, infeasible capacity, qualifications, absences, night-to-morning rest, same-day conflict, consecutive work limits, shift restrictions, candidate exclusion and empty data.
